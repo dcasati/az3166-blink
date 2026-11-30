@@ -1,0 +1,11 @@
+diff --git a/system/toybox/Makefile b/system/toybox/Makefile
+--- a/system/toybox/Makefile
++++ b/system/toybox/Makefile
+@@ -98,6 +98,7 @@ $(TOYBOX_UNPACKNAME)/generated/toyfiles.txt: $(TOYBOX_UNPACKNAME) $(TOPDIR)$(D
+ 	$(Q) sed -n 's/^CONFIG_SYSTEM_TOYBOX_CMD_\([A-Z0-9_]*\)=y$$/CONFIG_\1=y/p' \
+ 		$(TOPDIR)$(DELIM).config > $(WD)$(DELIM).toybox_allconfig
+ 	$(Q) echo CONFIG_TOYBOX_FLOAT=y          >> $(WD)$(DELIM).toybox_allconfig
++	$(Q) echo CONFIG_TOYBOX_FREE=y           >> $(WD)$(DELIM).toybox_allconfig
+ 	$(Q) echo CONFIG_TOYBOX_HELP=y           >> $(WD)$(DELIM).toybox_allconfig
+ 	$(Q) echo CONFIG_TOYBOX_HELP_DASHDASH=y  >> $(WD)$(DELIM).toybox_allconfig
+ 	$(Q) echo CONFIG_TOYBOX_NORECURSE=y      >> $(WD)$(DELIM).toybox_allconfig

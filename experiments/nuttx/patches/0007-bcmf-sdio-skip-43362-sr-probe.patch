@@ -1,0 +1,19 @@
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+@@ -638,6 +638,16 @@
+ {
+   uint32_t srctrl = 0;
+   int ret;
++
++  /* BCM43362 has no save-restore engine or SR_CONTROL1 register; reading
++   * it returns a corrupt SDIO data phase (CRC error).  Linux brcmfmac only
++   * reads SR_CONTROL1 on 43430/43439.
++   */
++
++  if (sbus->cur_chip_id == SDIO_DEVICE_ID_BROADCOM_43362)
++    {
++      return false;
++    }
+ 
+   /* Check if fw initialized sr engine */
+ 

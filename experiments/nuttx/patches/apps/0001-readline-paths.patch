@@ -1,0 +1,24 @@
+diff --git a/system/readline/readline_common.c b/system/readline/readline_common.c
+--- a/system/readline/readline_common.c
++++ b/system/readline/readline_common.c
+@@ -225,6 +225,7 @@ static void tab_print_match(FAR struct rl_common_s *vtbl,
+  ****************************************************************************/
+ 
+ #ifdef CONFIG_READLINE_TABCOMPLETION
++#include "az3166_paths.h"
+ static bool tab_completion(FAR struct rl_common_s *vtbl, char *buf,
+                            int buflen, int *nch)
+ {
+@@ -242,6 +243,12 @@ static bool tab_completion(FAR struct rl_common_s *vtbl, char *buf,
+   int name_len;
+   int i;
+   int j;
++  int path_result = az3166_path_completion(vtbl, buf, buflen, nch);
++
++  if (path_result >= 0)
++    {
++      return path_result != 0;
++    }
+ 
+   if (len >= 1)
+     {

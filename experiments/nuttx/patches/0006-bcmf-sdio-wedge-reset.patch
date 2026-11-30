@@ -1,0 +1,206 @@
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/Kconfig b/drivers/wireless/ieee80211/bcm43xxx/Kconfig
+--- a/drivers/wireless/ieee80211/bcm43xxx/Kconfig
++++ b/drivers/wireless/ieee80211/bcm43xxx/Kconfig
+@@ -169,6 +169,18 @@ config IEEE80211_BROADCOM_LOWPOWER
+ 	---help---
+ 		This parameter should be enable the bcmf lower power mode
+ 
++config IEEE80211_BROADCOM_SDIO_WEDGE_RESET
++	int "Reset board after persistent SDIO failure (seconds, 0=off)"
++	depends on IEEE80211_BROADCOM_FULLMAC_SDIO && BOARDCTL_RESET
++	default 0
++	---help---
++		The radio can stop answering SDIO data transfers entirely, after
++		which the driver has no in-place recovery and every transfer times
++		out.  When nonzero, the processing thread resets the board once
++		at least 16 consecutive SDIO transfers have failed and no transfer
++		has succeeded for this many seconds.  A board reset power-cycles
++		the radio during initialization.
++
+ config IEEE80211_BROADCOM_DEFAULT_COUNTRY
+ 	string "Broadcom BCMF default country code"
+ 	depends on IEEE80211_BROADCOM_FULLMAC
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+@@ -27,14 +27,18 @@
+ #include <nuttx/config.h>
+ #include <nuttx/compiler.h>
+ 
++#include <inttypes.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include <string.h>
++#include <syslog.h>
+ #include <stdio.h>
+ #include <nuttx/debug.h>
+ #include <errno.h>
+ #include <assert.h>
+ 
++#include <nuttx/board.h>
++#include <nuttx/clock.h>
+ #include <nuttx/kmalloc.h>
+ #include <nuttx/arch.h>
+ #include <nuttx/kthread.h>
+@@ -66,6 +70,15 @@
+ 
+ #define BCMF_LOWPOWER_TIMEOUT_TICK SEC2TICK(2)
+ 
++/* Minimum consecutive failed transfers before a persistent-failure reset */
++
++#define BCMF_WEDGE_MIN_FAILURES 16
++
++#if defined(CONFIG_IEEE80211_BROADCOM_SDIO_WEDGE_RESET) && \
++    CONFIG_IEEE80211_BROADCOM_SDIO_WEDGE_RESET > 0
++#  define BCMF_WEDGE_RESET_TICKS SEC2TICK(CONFIG_IEEE80211_BROADCOM_SDIO_WEDGE_RESET)
++#endif
++
+ /* Chip-common registers */
+ 
+ #define CHIPCOMMON_GPIO_CONTROL ((uint32_t)(0x18000000 + 0x6c))
+@@ -764,12 +777,12 @@ exit_free_device:
+ }
+ 
+ /****************************************************************************
+- * Name: bcmf_transfer_bytes
++ * Name: bcmf_sdio_transfer
+  ****************************************************************************/
+ 
+-int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+-                        uint8_t function, uint32_t address,
+-                        uint8_t *buf, unsigned int len)
++static int bcmf_sdio_transfer(FAR struct bcmf_sdio_dev_s *sbus, bool write,
++                              uint8_t function, uint32_t address,
++                              uint8_t *buf, unsigned int len)
+ {
+   unsigned int blocklen;
+   unsigned int nblocks;
+@@ -819,6 +832,73 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+                              buf, blocklen, nblocks);
+ }
+ 
++/****************************************************************************
++ * Name: bcmf_sdio_wedge_update
++ *
++ * Description:
++ *   Track consecutive transfer failures.  Return true only when the run has
++ *   reached BCMF_WEDGE_MIN_FAILURES and no transfer has succeeded for at
++ *   least limit ticks.  Any successful transfer ends the run.
++ *
++ ****************************************************************************/
++
++bool bcmf_sdio_wedge_update(FAR struct bcmf_sdio_wedge_s *wedge, int ret,
++                            clock_t now, clock_t limit)
++{
++  if (!wedge->armed || limit == 0)
++    {
++      return false;
++    }
++
++  if (ret >= 0)
++    {
++      wedge->failures = 0;
++      return false;
++    }
++
++  if (wedge->failures == 0)
++    {
++      wedge->first_failure = now;
++    }
++
++  if (wedge->failures < UINT32_MAX)
++    {
++      wedge->failures++;
++    }
++
++  return wedge->failures >= BCMF_WEDGE_MIN_FAILURES &&
++         (clock_t)(now - wedge->first_failure) >= limit;
++}
++
++/****************************************************************************
++ * Name: bcmf_transfer_bytes
++ ****************************************************************************/
++
++int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
++                        uint8_t function, uint32_t address,
++                        uint8_t *buf, unsigned int len)
++{
++  int ret = bcmf_sdio_transfer(sbus, write, function, address, buf, len);
++
++#ifdef BCMF_WEDGE_RESET_TICKS
++  if (ret != -EPERM && ret != -EINVAL &&
++      bcmf_sdio_wedge_update(&sbus->wedge, ret, clock_systime_ticks(),
++                             BCMF_WEDGE_RESET_TICKS))
++    {
++      syslog(LOG_EMERG, "bcmf: radio stopped answering SDIO "
++             "(%" PRIu32 " consecutive failures, last %d); resetting board\n",
++             sbus->wedge.failures, ret);
++
++      /* Let the console drain; the radio is power-cycled during boot. */
++
++      nxsched_usleep(200 * 1000);
++      board_reset(0);
++    }
++#endif
++
++  return ret;
++}
++
+ /****************************************************************************
+  * Name: bcmf_read_reg
+  ****************************************************************************/
+@@ -970,6 +1050,8 @@ int bcmf_sdio_thread(int argc, char **argv)
+ 
+   nxsched_usleep(50 * 1000);
+ 
++  sbus->wedge.armed = true;
++
+   while (true)
+     {
+       /* Check if RX/TX frames are available */
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
+@@ -29,6 +29,7 @@
+ 
+ #include <nuttx/config.h>
+ 
++#include <sys/types.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+ 
+@@ -80,6 +81,15 @@
+  *  volatile int           tx_queue_count; --- Count of items in TX queue
+  */
+ 
++/* Consecutive SDIO transfer failures since the last successful transfer */
++
++struct bcmf_sdio_wedge_s
++{
++  bool     armed;                  /* Set once the processing thread runs */
++  uint32_t failures;               /* Consecutive failed transfers */
++  clock_t  first_failure;          /* Tick of the first failure in the run */
++};
++
+ struct bcmf_sdio_dev_s
+ {
+   struct bcmf_bus_dev_s bus;       /* Default bcmf bus structure */
+@@ -111,6 +121,8 @@ struct bcmf_sdio_dev_s
+   struct list_node tx_queue;       /* Queue of frames to transmit */
+   struct list_node rx_queue;       /* Queue of frames used to receive */
+   volatile int tx_queue_count;     /* Count of items in TX queue */
++
++  struct bcmf_sdio_wedge_s wedge;  /* Persistent transfer failure tracker */
+ };
+ 
+ /****************************************************************************
+@@ -131,6 +143,9 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+                         uint8_t function, uint32_t address,
+                         uint8_t *buf, unsigned int len);
+ 
++bool bcmf_sdio_wedge_update(FAR struct bcmf_sdio_wedge_s *wedge, int ret,
++                            clock_t now, clock_t limit);
++
+ int bcmf_read_reg(FAR struct bcmf_sdio_dev_s *sbus, uint8_t function,
+                   uint32_t address, uint8_t *reg);
+ 

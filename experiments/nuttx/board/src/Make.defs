@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+-include $(TOPDIR)/Make.defs
+CSRCS = az3166_boot.c firmware.c wifi_storage.c az3166_storage.c
+CSRCS += az3166_peripherals.c peripheral_driver.c font7x13.c
+CSRCS += data_nor.c data_qspi.c az3166_data.c
+CSRCS += ip_display.c
+CSRCS += radio_verify.c
+CFLAGS += ${INCDIR_PREFIX}$(TOPDIR)/libs/libnx/nxfonts
+DEPPATH += --dep-path board
+VPATH += :board
+ifeq ($(CONFIG_BOARDCTL_RESET),y)
+CSRCS += stm32_reset.c
+DEPPATH += --dep-path $(TOPDIR)/boards/arm/common/stm32/src
+VPATH += :$(TOPDIR)/boards/arm/common/stm32/src
+endif
+CFLAGS += ${INCDIR_PREFIX}$(TOPDIR)/arch/arm/src/common/stm32

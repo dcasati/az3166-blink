@@ -1,0 +1,31 @@
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+@@ -452,5 +452,26 @@ int bcmf_sdpcm_queue_frame(FAR struct bcmf_dev_s *priv,
+       header->channel = SDPCM_DATA_CHANNEL;
+     }
+ 
++#ifdef CONFIG_IEEE80211_BROADCOM_FULLMAC_SDIO
++  /* RX frames reused for ARP/IP responses bypass TX allocation.
++   * Shift the complete reply into the reserved aligned word.
++   */
++
++  if (frame->base == iframe->data)
++    {
++      if (frame->len > sizeof(iframe->data) - FIRST_WORD_SIZE ||
++          ((frame->len + 63u) & ~63u) >
++          sizeof(iframe->data) - FIRST_WORD_SIZE)
++        {
++          wlerr("Invalid reply frame size %u\n", frame->len);
++          return -EINVAL;
++        }
++
++      memmove(iframe->data + FIRST_WORD_SIZE, iframe->data, frame->len);
++      frame->base += FIRST_WORD_SIZE;
++      frame->data += FIRST_WORD_SIZE;
++    }
++#endif
++
+   /* Add frame in tx queue */
+ 
+   if (nxmutex_lock(&ibus->queue_lock) < 0)

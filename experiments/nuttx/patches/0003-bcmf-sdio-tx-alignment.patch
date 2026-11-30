@@ -1,0 +1,38 @@
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
+@@ -74,7 +74,7 @@ typedef struct bcmf_interface_frame_s
+    */
+ 
+   uint8_t             data[HEADER_SIZE + MAX_NETDEV_PKTSIZE +
+-                           CONFIG_NET_GUARDSIZE];
++                           CONFIG_NET_GUARDSIZE + FIRST_WORD_SIZE];
+ } bcmf_interface_frame_t;
+ 
+ /****************************************************************************
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+@@ -429,7 +429,7 @@ int bcmf_sdpcm_queue_frame(FAR struct bcmf_dev_s *priv,
+   FAR bcmf_interface_dev_t *ibus = (FAR bcmf_interface_dev_t *)priv->bus;
+   bcmf_interface_frame_t *iframe = (FAR bcmf_interface_frame_t *)frame;
+   FAR struct bcmf_sdpcm_header *header =
+-    (FAR struct bcmf_sdpcm_header *)iframe->data;
++    (FAR struct bcmf_sdpcm_header *)frame->base;
+   int semcount;
+ 
+   /* Prepare sw header */
+@@ -501,6 +501,13 @@ FAR struct bcmf_frame_s *bcmf_sdpcm_alloc_frame(FAR struct bcmf_dev_s *priv,
+       return NULL;
+     }
+ 
++#ifdef CONFIG_IEEE80211_BROADCOM_FULLMAC_SDIO
++  /* RX skips its first word before DMA; TX transfers the whole frame. */
++
++  iframe->header.base += FIRST_WORD_SIZE;
++  iframe->header.data += FIRST_WORD_SIZE;
++#endif
++
+   iframe->header.len   = header_len + len;
+   iframe->header.data += header_len;
+   return &iframe->header;

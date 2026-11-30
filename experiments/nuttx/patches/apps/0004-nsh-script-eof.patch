@@ -1,0 +1,59 @@
+diff --git a/nshlib/nsh_script.c b/nshlib/nsh_script.c
+--- a/nshlib/nsh_script.c
++++ b/nshlib/nsh_script.c
+@@ -27,6 +27,7 @@
+ 
+ #include <nuttx/config.h>
+ 
++#include <errno.h>
+ #include <fcntl.h>
+ #include <sched.h>
+ #include <unistd.h>
+@@ -161,6 +162,20 @@
+           /* Now read the next line from the script file */
+ 
+           ret = readline_fd(buffer, LINE_MAX, vtbl->np.np_fd, -1);
++          if (ret < 0)
++            {
++              if (ret == EOF && errno == 0)
++                {
++                  ret = OK;
++                }
++              else if (log)
++                {
++                  nsh_error(vtbl, g_fmtcmdfailed, cmd, "readline", NSH_ERRNO);
++                }
++
++              break;
++            }
++
+           if (ret >= 0)
+             {
+               /* Parse process the command.  NOTE:  this is recursive...
+diff --git a/system/readline/readline_fd.c b/system/readline/readline_fd.c
+--- a/system/readline/readline_fd.c
++++ b/system/readline/readline_fd.c
+@@ -105,6 +105,7 @@
+             {
+               /* Return EOF on any errors that we cannot handle */
+ 
++              priv->errcode = errcode;
+               return EOF;
+             }
+         }
+@@ -280,8 +281,15 @@
+ 
+   if (vtbl.errcode != 0)
+     {
++      errno = vtbl.errcode;
+       ret = -vtbl.errcode;
+     }
++  else if (ret == EOF)
++    {
++      /* Distinguish normal EOF from an input error, ignoring stale errno. */
++
++      errno = 0;
++    }
+ 
+   return ret;
+ }

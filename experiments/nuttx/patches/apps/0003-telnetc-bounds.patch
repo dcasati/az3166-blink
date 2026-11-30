@@ -1,0 +1,26 @@
+diff --git a/netutils/telnetc/telnetc.c b/netutils/telnetc/telnetc.c
+--- a/netutils/telnetc/telnetc.c
++++ b/netutils/telnetc/telnetc.c
+@@ -175,7 +175,7 @@
+ 
+ static const size_t _buffer_sizes[] =
+ {
+-  0, 512, 2048, 8192, 16384,
++  0, 512,
+ };
+ 
+ static const size_t _buffer_sizes_count = sizeof(_buffer_sizes) /
+@@ -430,6 +430,13 @@
+    * number of reallocations for complex code.
+    */
+ 
++  if (telnet->q_size >= 64)
++    {
++      _error(telnet, __LINE__, __func__, TELNET_EOVERFLOW, 0,
++             "Telnet option limit exceeded");
++      return;
++    }
++
+   qtmp = (struct telnet_rfc1143_s *)
+            realloc(telnet->q,
+                    sizeof(struct telnet_rfc1143_s) * (telnet->q_size + 4));

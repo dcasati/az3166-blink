@@ -1,0 +1,3 @@
+ifneq ($(CONFIG_TESTING_AZ3166_SIGNALS),)
+CONFIGURED_APPS += $(APPDIR)/az3166signal
+endif

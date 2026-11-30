@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+config EXPERIMENT_USERLAND
+	bool "AZ3166 experimental cron, Wi-Fi and peripheral commands"
+	default n
+	depends on NSH_LIBRARY && FS_TMPFS
+	select SYSTEM_SYSTEM

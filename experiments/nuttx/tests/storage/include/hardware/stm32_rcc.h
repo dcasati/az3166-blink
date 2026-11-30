@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#define STM32_RCC_AHB3ENR 0x40023838
+#define STM32_RCC_AHB3RSTR 0x40023818
+#define RCC_AHB3ENR_QSPIEN 2
+#define RCC_AHB3RSTR_QSPIRST 2

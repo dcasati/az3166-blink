@@ -1,0 +1,39 @@
+{
+  "release": "nuttx-13.1.0",
+  "nuttx": {
+    "repository": "https://github.com/apache/nuttx.git",
+    "commit": "2b5c0de5e933281c209f954a63b99cf10c132346"
+  },
+  "apps": {
+    "repository": "https://github.com/apache/nuttx-apps.git",
+    "commit": "3c772ea35b9245972e18999828f7b533e6fc57cc"
+  },
+  "toybox": {
+    "repository": "https://github.com/landley/toybox.git",
+    "version": "0.8.14",
+    "commit": "b7ec52ac35e075caffca5d330995d44e8dbfc8c3",
+    "archive_sha256": "216fe90422ebb27a3bca6fb8b9458781ed755a376d6bd16fe2fd23c9a883f54c"
+  },
+  "littlefs": {
+    "repository": "https://github.com/littlefs-project/littlefs.git",
+    "version": "v2.5.1",
+    "commit": "6a53d76e90af33f0656333c1db09bd337fa75d23",
+    "archive_sha256": "7b0c8daebbe7ca8bad1fc24b1f1d5b2c1be292f3781661c0f1f494dd5794f230"
+  },
+  "dropbear": {
+    "repository": "https://github.com/mkj/dropbear.git",
+    "commit": "54ef47adf8c99b422be6a8f694f2866e62f88b9e",
+    "archive_sha256": "baa6bf5a15d5002aae9fa2b084f5c9cd9801b8d8e3c59d09f87daba4a9f4279a"
+  },
+  "mqttc": {
+    "repository": "https://github.com/LiamBindle/MQTT-C.git",
+    "version": "1.1.5",
+    "archive_sha256": "605badca8b62bf8e751b938f64798b00d270da2a95c4b43f37904060cfd67cdf"
+  },
+  "libwebsockets": {
+    "repository": "https://github.com/warmcat/libwebsockets.git",
+    "version": "4.3.1",
+    "commit": "91f0b3bc0f6530f74e4961b9ae49fba6bee8f7b6",
+    "archive_sha256": "3f9675c05d9cec9ea459e1ddd21c24579fb8d5d454c583deddb96237233a8069"
+  }
+}

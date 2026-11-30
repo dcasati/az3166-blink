@@ -1,0 +1,10 @@
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c
+@@ -195,5 +195,6 @@ static int bcmf_transmit(FAR struct bcmf_dev_s *priv,
+   if (ret)
+     {
+       wlerr("ERROR: Failed to transmit frame\n");
++      priv->bus->free_frame(priv, frame);
+       return -EIO;
+     }

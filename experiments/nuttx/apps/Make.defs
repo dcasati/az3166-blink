@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+ifneq ($(CONFIG_EXPERIMENT_USERLAND),)
+CONFIGURED_APPS += $(APPDIR)/az3166
+endif

@@ -1,0 +1,13 @@
+diff --git a/fs/tmpfs/fs_tmpfs.c b/fs/tmpfs/fs_tmpfs.c
+--- a/fs/tmpfs/fs_tmpfs.c
++++ b/fs/tmpfs/fs_tmpfs.c
+@@ -3000,6 +3000,9 @@ static void tmpfs_stat_common(FAR struct tmpfs_object_s *to,
+ 
+   memset(buf, 0, sizeof(struct stat));
+ 
++  /* Object addresses identify files in this bounded, single-heap profile. */
++  buf->st_ino = (ino_t)(uintptr_t)to;
++
+   if (to->to_type == TMPFS_REGULAR)
+     {
+       FAR struct tmpfs_file_s *tfo =

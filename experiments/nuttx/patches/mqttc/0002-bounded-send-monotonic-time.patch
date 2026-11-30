@@ -1,0 +1,56 @@
+--- a/include/mqtt_pal.h
++++ b/include/mqtt_pal.h
+@@ -68,6 +68,13 @@
+  */
+ 
+ 
++/* The AZ3166 board Make.defs does not predefine __NuttX__. */
++#if !defined(__NuttX__) && defined(__has_include)
++    #if __has_include(<nuttx/config.h>)
++        #define __NuttX__ 1
++    #endif
++#endif
++
+ /* UNIX-like platform support */
+ #if defined(__unix__) || defined(__APPLE__) || defined(__NuttX__)
+     #include <limits.h>
+@@ -80,7 +87,13 @@
+     #define MQTT_PAL_HTONS(s) htons(s)
+     #define MQTT_PAL_NTOHS(s) ntohs(s)
+ 
+-    #define MQTT_PAL_TIME() time(NULL)
++    /* Monotonic seconds: wall-clock steps (NTP) must not fake timeouts. */
++    static inline time_t mqtt_pal_monotonic(void) {
++        struct timespec now;
++        clock_gettime(CLOCK_MONOTONIC, &now);
++        return now.tv_sec;
++    }
++    #define MQTT_PAL_TIME() mqtt_pal_monotonic()
+ 
+     typedef time_t mqtt_pal_time_t;
+     typedef pthread_mutex_t mqtt_pal_mutex_t;
+--- a/src/mqtt_pal.c
++++ b/src/mqtt_pal.c
+@@ -307,13 +307,21 @@
+ #elif defined(__unix__) || defined(__APPLE__) || defined(__NuttX__)
+ 
+ #include <errno.h>
++#include <poll.h>
++
++#ifndef MQTT_PAL_SEND_TIMEOUT_MS
++#define MQTT_PAL_SEND_TIMEOUT_MS 10000
++#endif
+ 
+ ssize_t mqtt_pal_sendall(mqtt_pal_socket_handle fd, const void* buf, size_t len, int flags) {
+     size_t sent = 0;
+     while(sent < len) {
+         ssize_t tmp = send(fd, buf + sent, len - sent, flags);
+         if (tmp < 1) {
+-            if (errno != EAGAIN) {
++            struct pollfd ready = { fd, POLLOUT, 0 };
++            /* Bounded wait: a stalled peer must not spin this loop forever. */
++            if ((errno != EAGAIN && errno != EWOULDBLOCK) ||
++                poll(&ready, 1, MQTT_PAL_SEND_TIMEOUT_MS) < 1) {
+               return MQTT_ERROR_SOCKET_ERROR;
+             }
+         } else {

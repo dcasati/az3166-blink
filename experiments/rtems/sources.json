@@ -1,0 +1,20 @@
+{
+  "version": "6.3",
+  "archives": [
+    {
+      "name": "rtems-source-builder-6.3.tar.xz",
+      "url": "https://ftp.rtems.org/pub/rtems/releases/6/6.3/sources/rtems-source-builder-6.3.tar.xz",
+      "sha512": "0e8e7faddeeba8e1d754a738319de79913a1432191efa8801fbbcc761f7bd912c8f28d37287732c3956a7cf4b26d3f535b671f28bf6f1884ced95395098cecf3"
+    },
+    {
+      "name": "rtems-6.3.tar.xz",
+      "url": "https://ftp.rtems.org/pub/rtems/releases/6/6.3/sources/rtems-6.3.tar.xz",
+      "sha512": "e54fc431b2db19b77c8cd4d4ca1cb1450e698c22d94f0473ca1bcdd982f0945a76e97122ac015042d2fd1a36c1093f58fc9fa36b8ae949a1368a332448e475d3"
+    },
+    {
+      "name": "rtems-libbsd-fb14-6.3.tar.xz",
+      "url": "https://ftp.rtems.org/pub/rtems/releases/6/6.3/sources/rtems-libbsd-fb14-6.3.tar.xz",
+      "sha512": "1eeec604f9f36e969873ab9d37aa6cd0d1531aa4838ec9f2593a098d142c33d1d38dae9e9a2723ba29af57e5c6a8390745deaf73c896ad299a579c53b91bfbd9"
+    }
+  ]
+}

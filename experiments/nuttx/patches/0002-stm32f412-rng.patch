@@ -1,0 +1,24 @@
+diff --git a/arch/arm/src/stm32f4/Kconfig b/arch/arm/src/stm32f4/Kconfig
+--- a/arch/arm/src/stm32f4/Kconfig
++++ b/arch/arm/src/stm32f4/Kconfig
+@@ -394,6 +394,7 @@ config STM32_STM32F412
+ 	select STM32_HAVE_CAN1
+ 	select STM32_HAVE_CAN2
+ 	select STM32_HAVE_OTGFS
++	select STM32_HAVE_RNG
+ 	select STM32_HAVE_I2SPLL
+ 
+ config STM32_STM32F405
+diff --git a/arch/arm/src/stm32f4/hardware/stm32f40xxx_rcc.h b/arch/arm/src/stm32f4/hardware/stm32f40xxx_rcc.h
+--- a/arch/arm/src/stm32f4/hardware/stm32f40xxx_rcc.h
++++ b/arch/arm/src/stm32f4/hardware/stm32f40xxx_rcc.h
+@@ -448,6 +448,9 @@
+ #  define RCC_AHB2ENR_HASHEN        (1 << 5)  /* Bit 5: Hash modules clock enable */
+ #  define RCC_AHB2ENR_RNGEN         (1 << 6)  /* Bit 6: Random number generator clock enable */
+ #endif
++#if defined(CONFIG_STM32_STM32F412)
++#  define RCC_AHB2ENR_RNGEN         (1 << 6)  /* Bit 6: Random number generator clock enable */
++#endif
+ #define RCC_AHB2ENR_OTGFSEN         (1 << 7)  /* Bit 7: USB OTG FS clock enable */
+ 
+ /* AHB3 Peripheral Clock enable register */

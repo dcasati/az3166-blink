@@ -1,0 +1,3 @@
+config TESTING_AZ3166_SIGNALS
+	bool "AZ3166 signal regression task"
+	default n
