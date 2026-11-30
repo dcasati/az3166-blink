@@ -1,0 +1,60 @@
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
+index 278a6cf4..f72dfb57 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
+@@ -34,6 +34,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <stdio.h>
++#include <syslog.h>
+ 
+ #include <netinet/arp.h>
+ #include <net/ethernet.h>
+@@ -476,6 +477,47 @@ int bcmf_wl_active(FAR struct bcmf_dev_s *priv, bool active)
+       goto errout_in_sdio_active;
+     }
+ 
++  /* Keep the radio awake for availability: also disable minimum power
++   * consumption (MPC), then read both settings back for the boot log.
++   * A refusal is reported but does not take Wi-Fi down.
++   */
++
++  out_len = 4;
++  *(FAR uint32_t *)tmp_buf = 0;
++  ret = bcmf_cdc_iovar_request(priv, interface, true, IOVAR_STR_MPC,
++                               tmp_buf, &out_len);
++  if (ret != OK)
++    {
++      syslog(LOG_WARNING, "bcmf: disabling mpc failed: %d\n", ret);
++    }
++
++  {
++    uint32_t pm  = UINT32_MAX;
++    uint32_t mpc = UINT32_MAX;
++
++    out_len = 4;
++    ret = bcmf_cdc_ioctl(priv, interface, false, WLC_GET_PM,
++                         (FAR uint8_t *)&pm, &out_len);
++    if (ret == OK)
++      {
++        out_len = 4;
++        *(FAR uint32_t *)tmp_buf = UINT32_MAX;
++        ret = bcmf_cdc_iovar_request(priv, interface, false, IOVAR_STR_MPC,
++                                     tmp_buf, &out_len);
++        mpc = *(FAR uint32_t *)tmp_buf;
++      }
++
++    if (ret != OK || pm != PM_OFF || mpc != 0)
++      {
++        syslog(LOG_WARNING, "bcmf: power save NOT off: pm=%" PRIu32
++               " mpc=%" PRIu32 " ret=%d\n", pm, mpc, ret);
++      }
++    else
++      {
++        syslog(LOG_INFO, "bcmf: power save off (pm=0 mpc=0)\n");
++      }
++  }
++
+   /* Set the GMode to auto */
+ 
+   out_len = 4;

@@ -7,11 +7,19 @@ firmware or constitutes a new stable release.
 
 ## Installed: sensor readings in WebPanel, MQTT telemetry client
 
-ST-Link suffix `163219` now runs the **730220-byte image**, SHA-256
-`238a414e08f8a5915629858e103d8f7a2586e99e6b8a3969083985145fde71e9`
+ST-Link suffix `163219` now runs the **730844-byte image**, SHA-256
+`a5cef4da1d7971360126b7f30820240af01c8e14c5e22832cdef28b1e70795b2`
 (previous image plus these changes; sectors 3-9 only; full
 internal/external readback verified every user file and protected region
-unchanged). 7060 bytes of application slot remain. It adds a 7x13
+unchanged). 6436 bytes of application slot remain.
+
+Radio power saving is off. The driver already set 802.11 `PM_OFF` and
+host bus sleep (`CONFIG_IEEE80211_BROADCOM_LOWPOWER`) is disabled; patch
+`0008` additionally disables the firmware's MPC (minimum power
+consumption) mode and reads both back at Wi-Fi bring-up, logging
+`bcmf: power save off (pm=0 mpc=0)` (or a `NOT off` warning; Wi-Fi still
+starts). This removes a suspected wedge trigger; it does not prove the
+SDIO radio wedge is fixed. The 30 s wedge reset remains the backstop. It adds a 7x13
 *medium* OLED font (4 rows x 18 characters) and `envdisplay`, see
 the OLED layout below. It also includes the
 flat `mqttsensors -f flat` format, `CONFIG_NSH_MAXARGUMENTS` raised
@@ -101,10 +109,12 @@ internal/external readback and every user file verified preserved).
   use the same 16-pixel bands (row N = OLED pages 2N, 2N+1), so they
   replace each other; small row N is page N.
 - OLED layout: medium row 0 `IP 172.16.5.131` (kernel IP worker), medium
-  row 1 temperature/humidity (`envdisplay`), row 2 free, large row 3
-  `wledbtn` status.
-- `envdisplay [seconds]` (2..3600, default 30): reads the HTS221 and shows
-  e.g. `22.6C 37.0%RH` on medium row 1. Busy peripheral lock (shared with
+  row 1 temperature/humidity (`envdisplay`), row 2 free (or humidity with
+  `envdisplay -l`), large row 3 `wledbtn` status.
+- `envdisplay [-l] [seconds]` (2..3600, default 30): reads the HTS221 and
+  shows e.g. `22.6C 37.0%RH` on medium row 1. With `-l` it uses the large
+  font instead: `22.6C` on row 1 and `37.0%RH` on row 2 (`sensor`/`error`
+  on failure). Run only one instance; two would overwrite each other. Busy peripheral lock (shared with
   `mqttsensors`/WebPanel) is retried for up to 1 s; a failed read shows
   `sensor error`; status changes are logged once, not every interval.
   Start it from `.afterboot` with `envdisplay &`.

@@ -473,6 +473,7 @@ def prepare(work, sdk, webpanel=False):
                 "1\t0\tarch/arm/src/stm32f4/Kconfig\n"
                 "3\t0\tarch/arm/src/stm32f4/hardware/stm32f40xxx_rcc.h\n"
                 "12\t0\tdrivers/wireless/ieee80211/bcm43xxx/Kconfig\n"
+                "42\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c\n"
                 "1\t1\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h\n"
                 "1\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c\n"
                 "96\t4\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c\n"
