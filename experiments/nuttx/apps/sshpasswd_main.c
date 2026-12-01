@@ -5,6 +5,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +13,7 @@ int main(int argc, char **argv)
 {
   char password[128] = {0};
   char confirm[128] = {0};
+  bool in_passwd = false;
   size_t i;
   int ret;
 
@@ -37,9 +39,12 @@ int main(int argc, char **argv)
       ret = read_secret("Confirm SSH password: ", confirm, sizeof(confirm));
     }
 
-  if (ret == 0 && (strlen(password) < 8 || strcmp(password, confirm) != 0))
+  if (ret == 0 && strcmp(password, confirm) != 0)
     {
-      ret = -EINVAL;
+      clear_secret(password, sizeof(password));
+      clear_secret(confirm, sizeof(confirm));
+      fprintf(stderr, "sshpasswd: passwords do not match\n");
+      return 1;
     }
 
   if (ret == 0)
@@ -49,6 +54,7 @@ int main(int argc, char **argv)
 
   if (ret == 0)
     {
+      in_passwd = true;
       ret = passwd_adduser(argv[1], password);
       if (ret == -EEXIST)
         {
@@ -58,13 +64,23 @@ int main(int argc, char **argv)
 
   clear_secret(password, sizeof(password));
   clear_secret(confirm, sizeof(confirm));
-  if (ret < 0)
+  if (in_passwd && ret == -EINVAL)
     {
-      fprintf(stderr, "sshpasswd: failed: %s (minimum 8 characters; must match)\n",
-              strerror(-ret));
+      /* passwd_encrypt() enforces this policy; keep the text in sync. */
+
+      fprintf(stderr, "sshpasswd: password rejected: needs 8+ characters "
+              "with an uppercase letter, a lowercase letter, a digit and "
+              "one of !@#$%%^&*()_+-=[]{}|;:,.<>? "
+              "(or " CONFIG_FSUTILS_PASSWD_PATH " is malformed)\n");
       return 1;
     }
 
-  puts("SSH account set; RAM-only, lost on reset");
+  if (ret < 0)
+    {
+      fprintf(stderr, "sshpasswd: failed: %s\n", strerror(-ret));
+      return 1;
+    }
+
+  puts("SSH account saved to " CONFIG_FSUTILS_PASSWD_PATH);
   return 0;
 }

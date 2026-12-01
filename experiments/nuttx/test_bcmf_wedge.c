@@ -86,6 +86,19 @@ int main(void)
   assert(w.failures == UINT32_MAX);
   assert(w.first_failure == 0);
 
+  /* A dead function is detected even when another keeps succeeding. */
+
+  struct bcmf_sdio_wedge_s f1 = {.armed = true};
+  struct bcmf_sdio_wedge_s f2 = {.armed = true};
+  bool fired = false;
+  for (clock_t t = 0; t < 40 && !fired; t++)
+    {
+      assert(!bcmf_sdio_wedge_update(&f1, OK_RESULT, t, 30));
+      fired = bcmf_sdio_wedge_update(&f2, -ETIMEDOUT, t, 30);
+    }
+
+  assert(fired);
+
   puts("bcmf wedge tracker: ok");
   return 0;
 }

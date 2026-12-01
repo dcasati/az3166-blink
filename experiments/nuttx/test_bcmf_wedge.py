@@ -35,10 +35,25 @@ class BcmfWedgeTests(unittest.TestCase):
         update = part(source, "bool bcmf_sdio_wedge_update(",
                       "\n/****************************************************************************")
         transfer = part(source, "int bcmf_transfer_bytes(", "\n}\n")
-        self.assertIn("bcmf_sdio_wedge_update(&sbus->wedge", transfer)
-        self.assertIn("board_reset(0)", transfer)
-        self.assertIn("sbus->wedge.armed = true;",
+        self.assertIn("bcmf_sdio_wedge_update(&sbus->wedge[function]", transfer)
+        self.assertIn("bcmf_sdio_wedge_reset()", transfer)
+        self.assertIn("board_reset(0)",
+                      part(source, "static void bcmf_sdio_wedge_reset(", "\n}\n"))
+        self.assertIn("sbus->wedge[i].armed = true;",
                       part(source, "int bcmf_sdio_thread(", "while (true)"))
+        self.assertIn("sbus->credit.armed = true;",
+                      part(source, "int bcmf_sdio_thread(", "while (true)"))
+        credit = part(source, "void bcmf_sdio_credit_update(", "\n}\n")
+        self.assertIn("bcmf_sdio_wedge_update(&sbus->credit", credit)
+        self.assertIn("bcmf_sdio_wedge_reset()", credit)
+        sdpcm = (driver / "bcmf_sdpcm.c").read_text()
+        send = part(sdpcm, "int bcmf_sdpcm_sendframe(", "\n}\n")
+        stall = send.index("ibus->tx_seq == ibus->max_seq")
+        stalled = send.index("bcmf_sdio_credit_update(ibus, true)")
+        self.assertLess(send.index("list_is_empty(&ibus->tx_queue)"), stall)
+        self.assertLess(stall, stalled)
+        self.assertLess(stalled, send.index("return -EAGAIN;", stall))
+        self.assertIn("bcmf_sdio_credit_update(ibus, false)", send)
         with tempfile.TemporaryDirectory(prefix="az3166-bcmf-wedge-") as directory:
             path = Path(directory)
             (path / "wedge_types.h").write_text(wedge + "#define OK_RESULT 0\n")

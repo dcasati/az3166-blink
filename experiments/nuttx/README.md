@@ -5,9 +5,62 @@ The earlier scanning-only profile was developed on
 `experiment/nuttx-az3166-wifi`. Neither profile changes the normal PlatformIO
 firmware or constitutes a new stable release.
 
-## Installed: sensor readings in WebPanel, MQTT telemetry client
+## Installed: SSH public-key login, transmit-credit wedge reset
 
-ST-Link suffix `163219` now runs the **730844-byte image**, SHA-256
+ST-Link suffix `163219` now runs the **735316-byte image**, SHA-256
+`69f6a47f9911f98d68465814f3031ad8cbd9e08281b843f9b233ccd74cf6b63b`
+(fixture `files/nuttx-ssh5-device-163219`; sectors 3-9 only, full
+internal/external readback verified every user file and protected region
+unchanged). About 1.9 KiB of the application slot remains. Changes since
+the image below:
+
+- Dropbear accepts **ECDSA (nistp256) public keys** from
+  `/home/.ssh/authorized_keys` as well as passwords. Ed25519 is not built
+  (it cost about 7.5 KB of flash, which the slot does not have). See *SSH*.
+  Boot tightens `/home` to 0755 and `/home/.ssh` to 0700 when group/other
+  write is set, because Dropbear refuses keys in a writable directory.
+- New credit-stall detector. Observed live: the radio stopped returning
+  transmit credit, four frames sat queued and every send ended in
+  `No credit to send frame` without reaching SDIO, while occasional
+  function 1 register reads still succeeded. The per-function trackers
+  therefore never saw 16 consecutive failures and the board stayed offline.
+  Now each credit-starved send attempt with queued frames counts as a
+  failure and each successful send clears it; 16 attempts spanning 30 s
+  (`CONFIG_IEEE80211_BROADCOM_SDIO_WEDGE_RESET`) log `bcmf: no transmit
+  credit from radio` and reset the board. Host-tested; it has not yet fired
+  on hardware.
+
+Revert: program `e1176d78…` (`files/nuttx-ssh4-device-163219/firmware.bin`,
+same features without the credit detector) or `7fc94d9e…`
+(`files/nuttx-ssh3-device-163219/firmware.bin`, no public keys) through a
+fixture, and `rm /home/.ssh/authorized_keys`.
+
+## Previous installation: SSH from afterboot, per-function wedge reset
+
+ST-Link suffix `163219` ran the **731764-byte image**, SHA-256
+`7fc94d9e8a985875d633d395945b264e76cbbc465e896727eed87fd093797b59`
+(sectors 3-9 only; full internal/external readback verified every user
+file and protected region unchanged). Changes since the image below:
+
+- Dropbear host key and accounts moved to persistent `/home/.ssh`; the
+  server stack went from 64 KiB to 16 KiB and its buffers shrank (see *SSH*
+  below). `/home/operator/.afterboot` ends with `dropbear &`; the previous
+  file is kept as `.afterboot.pre-ssh`.
+- `sshpasswd` reports a password mismatch and the library's complexity
+  policy explicitly, instead of a bare "Invalid argument".
+- The SDIO wedge reset tracks each SDIO function separately, so a radio
+  whose data function is dead while register access still works now
+  triggers the reset (see *SDIO radio-wedge reset* below).
+- `CONFIG_STACK_COLORATION=y`, so `ps` shows real per-task stack use.
+
+To revert, program the previous image `a5cef4da…`
+(`files/nuttx-pm-device-163219/firmware.bin`) through a fixture, then
+`mv /home/operator/.afterboot.pre-ssh /home/operator/.afterboot` and, if
+wanted, `rm -r /home/.ssh`.
+
+## Previous installation: sensor readings in WebPanel, MQTT telemetry client
+
+ST-Link suffix `163219` ran the **730844-byte image**, SHA-256
 `a5cef4da1d7971360126b7f30820240af01c8e14c5e22832cdef28b1e70795b2`
 (previous image plus these changes; sectors 3-9 only; full
 internal/external readback verified every user file and protected region
@@ -166,8 +219,15 @@ two things:
 - Calls `board_reset(0)`. Boot then power-cycles the radio through its
   reset pin.
 
-A successful transfer clears the count. Setting the option to 0 disables
-the detector.
+A successful transfer clears the count for **its own SDIO function only**.
+Function 1 (register) and function 2 (data) are tracked separately. A
+live-memory capture showed the radio in a partial wedge: F2 data transfers
+timed out with "No credit to send frame" while F1 register accesses still
+succeeded. With the original single shared counter, each F1 success reset
+it, so the reset never fired and the board stayed off the network until a
+manual reset. The per-function fix is covered by a host test (F1 keeps
+succeeding, F2 fails, reset fires). A natural partial wedge on hardware has
+not recurred since. Setting the option to 0 disables the detector.
 
 Hardware qualification:
 
@@ -1040,18 +1100,46 @@ The pinned Dropbear port provides encrypted **NSH** sessions, password
 authentication, ECDSA P-256 host keys and Curve25519 key exchange. AES-128-CTR
 with SHA-256 HMAC and ChaCha20-Poly1305 are included. Compression, SCP,
 public-key login and forwarding are disabled. It serves sessions serially,
-with a 65,536-byte server stack and an 8,192-byte NSH session stack; buffers
-and crypto allocations require additional RAM.
+with a 16,384-byte server stack and an 8,192-byte NSH session stack. Patch
+`apps/0005` shrinks the receive window to 8 KiB and the maximum packet payload
+to 4 KiB. Measured with stack coloration after key exchange and password login,
+the server used 5,816 bytes of its stack and the session NSH 2,016. With the
+other autostarted services running, about 80 KB of heap stayed free during a
+session, and free memory did not change across repeated logins. Only
+interactive (`ssh -t`) sessions work; `ssh host command` gets `exec request
+failed`.
 
-There is no default account/password and SSH does not auto-start.
-The host key is `/data/dropbear_ecdsa_host_key`; accounts are `/data/passwd`.
+There is no default account/password. Create one with `sshpasswd USER`,
+or log in with a key. Only ECDSA nistp256 keys are accepted
+(`ssh-keygen -t ecdsa -b 256`); `ssh-ed25519` and RSA lines are ignored.
+Any username works with a listed key, because accounts are synthetic.
+A key line is exactly 160 characters without a comment, which is the NSH
+line limit, so write it in two parts (or upload it with the WebPanel and
+`cp` it):
+
+```
+echo -n "ecdsa-sha2-nistp256 AAAA...first part" > /home/.ssh/authorized_keys
+echo "...rest of the key" >> /home/.ssh/authorized_keys
+```
+
+Dropbear refuses the file if `/home/.ssh` is group/other writable (checked
+on hardware with mode 0777); boot restores 0700. Password login stays
+enabled.
+The NuttX password library requires at least 8 characters including an
+uppercase letter, a lowercase letter, a digit and one of
+`!@#$%^&*()_+-=[]{}|;:,.<>?`. Start the server with `dropbear &`, or add
+that line to `/home/operator/.afterboot`. The host key
+(`/home/.ssh/dropbear_ecdsa_host_key`) and accounts (`/home/.ssh/passwd`)
+are on persistent LittleFS, so the host identity survives resets and
+reflashes. `/home/.ssh` is created at boot with mode 0700; modes are not an
+access boundary in this flat build.
 Hardware `/dev/urandom` supplies SSH randomness and seeds password-salt
 generation. A hardware RNG failure must be diagnosed, not bypassed with a
 predictable seed. All authenticated accounts have device-owner authority in
 this flat build: usernames are not an isolation boundary. Keep this experimental
-service on a trusted LAN, not exposed to the Internet. Host identity changes
-after reset; verify changed identity through a trusted route rather than
-disabling client host-key checking.
+service on a trusted LAN, not exposed to the Internet. If the host identity
+ever changes (for example, if `/home/.ssh` is deleted), verify it through a
+trusted route rather than disabling client host-key checking.
 
 ## Bounded cron jobs
 

@@ -1,4 +1,5 @@
 diff --git a/drivers/wireless/ieee80211/bcm43xxx/Kconfig b/drivers/wireless/ieee80211/bcm43xxx/Kconfig
+index 8b229ba..1f8690d 100644
 --- a/drivers/wireless/ieee80211/bcm43xxx/Kconfig
 +++ b/drivers/wireless/ieee80211/bcm43xxx/Kconfig
 @@ -169,6 +169,18 @@ config IEEE80211_BROADCOM_LOWPOWER
@@ -21,6 +22,7 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/Kconfig b/drivers/wireless/ieee
  	string "Broadcom BCMF default country code"
  	depends on IEEE80211_BROADCOM_FULLMAC
 diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+index 196c0dc..eeb458b 100644
 --- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
 +++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
 @@ -27,14 +27,18 @@
@@ -75,7 +77,7 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/
  {
    unsigned int blocklen;
    unsigned int nblocks;
-@@ -819,6 +832,73 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+@@ -819,6 +832,109 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
                               buf, blocklen, nblocks);
  }
  
@@ -117,6 +119,16 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/
 +         (clock_t)(now - wedge->first_failure) >= limit;
 +}
 +
++#ifdef BCMF_WEDGE_RESET_TICKS
++static void bcmf_sdio_wedge_reset(void)
++{
++  /* Let the console drain; the radio is power-cycled during boot. */
++
++  nxsched_usleep(200 * 1000);
++  board_reset(0);
++}
++#endif
++
 +/****************************************************************************
 + * Name: bcmf_transfer_bytes
 + ****************************************************************************/
@@ -128,37 +140,69 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/
 +  int ret = bcmf_sdio_transfer(sbus, write, function, address, buf, len);
 +
 +#ifdef BCMF_WEDGE_RESET_TICKS
++  /* Track each SDIO function separately: function 2 data transfers can
++   * fail persistently while function 1 register accesses still succeed.
++   */
++
 +  if (ret != -EPERM && ret != -EINVAL &&
-+      bcmf_sdio_wedge_update(&sbus->wedge, ret, clock_systime_ticks(),
-+                             BCMF_WEDGE_RESET_TICKS))
++      function < BCMF_SDIO_WEDGE_FUNCTIONS &&
++      bcmf_sdio_wedge_update(&sbus->wedge[function], ret,
++                             clock_systime_ticks(), BCMF_WEDGE_RESET_TICKS))
 +    {
-+      syslog(LOG_EMERG, "bcmf: radio stopped answering SDIO "
++      syslog(LOG_EMERG, "bcmf: radio stopped answering SDIO function %u "
 +             "(%" PRIu32 " consecutive failures, last %d); resetting board\n",
-+             sbus->wedge.failures, ret);
-+
-+      /* Let the console drain; the radio is power-cycled during boot. */
-+
-+      nxsched_usleep(200 * 1000);
-+      board_reset(0);
++             function, sbus->wedge[function].failures, ret);
++      bcmf_sdio_wedge_reset();
 +    }
 +#endif
 +
 +  return ret;
 +}
 +
++/****************************************************************************
++ * Name: bcmf_sdio_credit_update
++ *
++ * Description:
++ *   Track queued transmit frames that cannot be sent because the radio has
++ *   granted no credit.  Credit arrives with received frames, so a dead
++ *   receive path stalls transmission while occasional register accesses
++ *   still succeed and keep the per-function trackers from firing.
++ *
++ ****************************************************************************/
++
++void bcmf_sdio_credit_update(FAR struct bcmf_sdio_dev_s *sbus, bool stalled)
++{
++#ifdef BCMF_WEDGE_RESET_TICKS
++  if (bcmf_sdio_wedge_update(&sbus->credit, stalled ? -EAGAIN : OK,
++                             clock_systime_ticks(), BCMF_WEDGE_RESET_TICKS))
++    {
++      syslog(LOG_EMERG, "bcmf: no transmit credit from radio "
++             "(%" PRIu32 " stalled attempts); resetting board\n",
++             sbus->credit.failures);
++      bcmf_sdio_wedge_reset();
++    }
++#endif
++}
++
  /****************************************************************************
   * Name: bcmf_read_reg
   ****************************************************************************/
-@@ -970,6 +1050,8 @@ int bcmf_sdio_thread(int argc, char **argv)
+@@ -970,6 +1086,13 @@ int bcmf_sdio_thread(int argc, char **argv)
  
    nxsched_usleep(50 * 1000);
  
-+  sbus->wedge.armed = true;
++  for (int i = 0; i < BCMF_SDIO_WEDGE_FUNCTIONS; i++)
++    {
++      sbus->wedge[i].armed = true;
++    }
++
++  sbus->credit.armed = true;
 +
    while (true)
      {
        /* Check if RX/TX frames are available */
 diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
+index 4ec81f4..c1c9358 100644
 --- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
 +++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
 @@ -29,6 +29,7 @@
@@ -169,11 +213,15 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/
  #include <stdint.h>
  #include <stdbool.h>
  
-@@ -80,6 +81,15 @@
+@@ -80,6 +81,19 @@
   *  volatile int           tx_queue_count; --- Count of items in TX queue
   */
  
-+/* Consecutive SDIO transfer failures since the last successful transfer */
++/* Per-function consecutive SDIO transfer failures since that function's
++ * last successful transfer (functions 0-2).
++ */
++
++#define BCMF_SDIO_WEDGE_FUNCTIONS 3
 +
 +struct bcmf_sdio_wedge_s
 +{
@@ -185,22 +233,52 @@ diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/
  struct bcmf_sdio_dev_s
  {
    struct bcmf_bus_dev_s bus;       /* Default bcmf bus structure */
-@@ -111,6 +121,8 @@ struct bcmf_sdio_dev_s
+@@ -111,6 +125,9 @@ struct bcmf_sdio_dev_s
    struct list_node tx_queue;       /* Queue of frames to transmit */
    struct list_node rx_queue;       /* Queue of frames used to receive */
    volatile int tx_queue_count;     /* Count of items in TX queue */
 +
-+  struct bcmf_sdio_wedge_s wedge;  /* Persistent transfer failure tracker */
++  struct bcmf_sdio_wedge_s wedge[BCMF_SDIO_WEDGE_FUNCTIONS]; /* Per-function failure trackers */
++  struct bcmf_sdio_wedge_s credit;  /* Queued TX frames without credit */
  };
  
  /****************************************************************************
-@@ -131,6 +143,9 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+@@ -131,6 +148,10 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
                          uint8_t function, uint32_t address,
                          uint8_t *buf, unsigned int len);
  
 +bool bcmf_sdio_wedge_update(FAR struct bcmf_sdio_wedge_s *wedge, int ret,
 +                            clock_t now, clock_t limit);
++void bcmf_sdio_credit_update(FAR struct bcmf_sdio_dev_s *sbus, bool stalled);
 +
  int bcmf_read_reg(FAR struct bcmf_sdio_dev_s *sbus, uint8_t function,
                    uint32_t address, uint8_t *reg);
  
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+index a7e8c73..294719d 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+@@ -375,6 +375,9 @@ int bcmf_sdpcm_sendframe(FAR struct bcmf_dev_s *priv)
+       /* TODO handle this case */
+ 
+       wlwarn("No credit to send frame\n");
++#ifdef CONFIG_IEEE80211_BROADCOM_FULLMAC_SDIO
++      bcmf_sdio_credit_update(ibus, true);
++#endif
+       return -EAGAIN;
+     }
+ 
+@@ -411,6 +414,13 @@ int bcmf_sdpcm_sendframe(FAR struct bcmf_dev_s *priv)
+ 
+   bcmf_interface_free_frame(priv, iframe);
+ 
++#ifdef CONFIG_IEEE80211_BROADCOM_FULLMAC_SDIO
++  if (ret == OK)
++    {
++      bcmf_sdio_credit_update(ibus, false);
++    }
++#endif
++
+   if (ret == OK && is_txframe)
+     {
+       /* Notify upper layer at least one TX buffer is available */

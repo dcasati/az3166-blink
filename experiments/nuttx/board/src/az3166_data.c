@@ -110,6 +110,46 @@ static struct mtd_dev_s g_mtd =
   .ioctl = data_ioctl
 };
 
+static int data_private_dir(const char *path)
+{
+  if (mkdir(path, 0700) < 0)
+    {
+      if (errno != EEXIST)
+        {
+          return -errno;
+        }
+      struct stat st;
+      if (stat(path, &st) < 0)
+        {
+          return -errno;
+        }
+      if (!S_ISDIR(st.st_mode))
+        {
+          return -ENOTDIR;
+        }
+    }
+  return 0;
+}
+
+/* Dropbear refuses authorized_keys unless every directory from ~/.ssh up to
+ * the account home (/home) is not group/other writable.  LittleFS entries
+ * without stored attributes report 0777, so tighten once; an unchanged
+ * mode costs no flash write.
+ */
+
+static void data_restrict_mode(const char *path, mode_t mode)
+{
+  struct stat st;
+  if (stat(path, &st) < 0)
+    {
+      return;
+    }
+  if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 && chmod(path, mode) < 0)
+    {
+      syslog(LOG_WARNING, "AZ3166: chmod %s failed: %d\n", path, -errno);
+    }
+}
+
 int az3166_data_mount(void)
 {
   const struct data_nor_ops *ops = az3166_data_qspi_initialize();
@@ -138,21 +178,21 @@ int az3166_data_mount(void)
     {
       return ret;
     }
-  if (mkdir("/home/operator", 0700) < 0)
+  ret = data_private_dir("/home/operator");
+  if (ret < 0)
     {
-      if (errno != EEXIST)
-        {
-          return -errno;
-        }
-      struct stat st;
-      if (stat("/home/operator", &st) < 0)
-        {
-          return -errno;
-        }
-      if (!S_ISDIR(st.st_mode))
-        {
-          return -ENOTDIR;
-        }
+      return ret;
+    }
+  /* SSH account file and host key; outside the WebPanel file root. */
+  ret = data_private_dir("/home/.ssh");
+  if (ret < 0)
+    {
+      syslog(LOG_WARNING, "AZ3166: /home/.ssh unavailable: %d\n", ret);
+    }
+  else
+    {
+      data_restrict_mode("/home", 0755);
+      data_restrict_mode("/home/.ssh", 0700);
     }
   syslog(LOG_INFO, "AZ3166: persistent /home/operator mounted (%u bytes raw)\n",
           (unsigned int)DATA_NOR_FILES_SIZE);

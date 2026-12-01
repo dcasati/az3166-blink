@@ -1,0 +1,58 @@
+diff --git a/netutils/dropbear/Makefile b/netutils/dropbear/Makefile
+index f363980..63f9633 100644
+--- a/netutils/dropbear/Makefile
++++ b/netutils/dropbear/Makefile
+@@ -108,6 +108,7 @@ CSRCS += \
+ 	dropbear/src/svr-kex.c \
+ 	dropbear/src/svr-auth.c \
+ 	dropbear/src/svr-authpasswd.c \
++	dropbear/src/svr-authpubkey.c \
+ 	dropbear/src/svr-session.c \
+ 	dropbear/src/svr-service.c \
+ 	dropbear/src/svr-runopts.c \
+diff --git a/netutils/dropbear/port/localoptions.h b/netutils/dropbear/port/localoptions.h
+index 28ac5a3..4b9589b 100644
+--- a/netutils/dropbear/port/localoptions.h
++++ b/netutils/dropbear/port/localoptions.h
+@@ -19,6 +19,14 @@
+ 
+ #define DROPBEAR_TRACKING_MALLOC 1
+ 
++/* AZ3166: bound per-session buffers on a 256 KiB SRAM part.  The receive
++ * window is the per-channel buffer; RECV_MAX_PAYLOAD_LEN stays at the
++ * 32768 bytes required for interoperability.
++ */
++
++#define DEFAULT_RECV_WINDOW 8192
++#define TRANS_MAX_PAYLOAD_LEN 4096
++
+ /* Persist the native Dropbear ECDSA host key at the configured path. */
+ 
+ #define ECDSA_PRIV_FILENAME CONFIG_NETUTILS_DROPBEAR_HOSTKEY_PATH
+@@ -32,7 +40,12 @@
+ #endif
+ 
+ #define DROPBEAR_SVR_PASSWORD_AUTH 1
+-#define DROPBEAR_SVR_PUBKEY_AUTH 0
++/* AZ3166: public keys are read from ~/.ssh/authorized_keys, where the
++ * account home is /home (see nuttx_auth.c).  authorized_keys options
++ * (command=, restrict, ...) remain disabled.
++ */
++
++#define DROPBEAR_SVR_PUBKEY_AUTH 1
+ #define DROPBEAR_SVR_PUBKEY_OPTIONS 0
+ 
+ #define DROPBEAR_REEXEC 0
+diff --git a/netutils/dropbear/port/nuttx_auth.c b/netutils/dropbear/port/nuttx_auth.c
+index 83becdc..ca366cc 100644
+--- a/netutils/dropbear/port/nuttx_auth.c
++++ b/netutils/dropbear/port/nuttx_auth.c
+@@ -27,7 +27,7 @@
+ 
+ static struct passwd g_dropbear_pw;
+ static char g_dropbear_name[64];
+-static char g_dropbear_dir[] = "/";
++static char g_dropbear_dir[] = "/home";
+ static char g_dropbear_shell[] = "/bin/sh";
+ static char g_dropbear_password_marker[] = "x";
+ 

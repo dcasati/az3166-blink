@@ -476,15 +476,18 @@ def prepare(work, sdk, webpanel=False):
                 "42\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c\n"
                 "1\t1\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h\n"
                 "1\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_netdev.c\n"
-                "96\t4\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c\n"
-                "15\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h\n"
-                "29\t1\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c\n"
+                "137\t4\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c\n"
+                "21\t0\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h\n"
+                "39\t1\tdrivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c\n"
                 "3\t0\tfs/tmpfs/fs_tmpfs.c")
     for name in ("nuttx", "apps"):
         diff = subprocess.check_output(
             ["git", "diff", "HEAD", "--numstat"], cwd=work / name, text=True
         ).strip()
         if diff != (expected if name == "nuttx" else
+                    "1\t0\tnetutils/dropbear/Makefile\n"
+                    "14\t1\tnetutils/dropbear/port/localoptions.h\n"
+                    "1\t1\tnetutils/dropbear/port/nuttx_auth.c\n"
                     "8\t1\tnetutils/telnetc/telnetc.c\n"
                     "15\t0\tnshlib/nsh_script.c\n"
                     "7\t0\tsystem/readline/readline_common.c\n"
